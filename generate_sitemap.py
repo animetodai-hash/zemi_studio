@@ -1,86 +1,74 @@
 #!/usr/bin/env python3
-import os
-from datetime import datetime, timezone
+"""Generate a stable sitemap from tracked, indexable HTML and Git history."""
+from html.parser import HTMLParser
+from pathlib import Path
+import subprocess
+from urllib.parse import quote
+import xml.etree.ElementTree as ET
 
-# ===== 設定 =====
 BASE_URL = "https://animetodai-hash.github.io/zemi_studio"
-ROOT_DIR = "."  # リポジトリのルートから走査
+ROOT_DIR = Path(__file__).resolve().parent
+NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
+EXCLUDE_FILES = {"googleae6ad0c4a1c1fd80.html", "googled76a05602482aa7e.html"}
 
-# sitemap に含めたくないファイル（必要なら増やしてOK）
-EXCLUDE_FILES = {
-    "googleae6ad0c4a1c1fd80.html",
-    "googled76a05602482aa7e.html",
-}
 
-def html_path_to_url(path: str) -> str:
-    # path: ./animezemi/index.html みたいな相対パス
-    rel = os.path.relpath(path, ROOT_DIR).replace(os.sep, "/")
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT_DIR), *args], text=True).strip()
 
-    # 先頭の ./ を削る
-    if rel.startswith("./"):
-        rel = rel[2:]
 
-    # ルートの index.html → /
-    if rel == "index.html":
-        return BASE_URL + "/"
+class Metadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.noindex = False
+        self.canonical = None
 
-    # ディレクトリ配下の index.html → /dir/
-    if rel.endswith("/index.html"):
-        url_path = "/" + rel[:-len("index.html")]
-        return BASE_URL + url_path
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta" and attrs.get("name", "").lower() in {"robots", "googlebot"}:
+            directives = attrs.get("content", "").lower().replace(",", " ").split()
+            self.noindex |= bool({"noindex", "none"}.intersection(directives))
+        if tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
+            self.canonical = attrs.get("href")
 
-    # それ以外のHTML → /path/file.html
-    return BASE_URL + "/" + rel
 
-def collect_urls():
-    urls = []
+def html_path_to_url(path):
+    relative = Path(path).as_posix()
+    if relative == "index.html":
+        relative = ""
+    elif relative.endswith("/index.html"):
+        relative = relative[:-len("index.html")]
+    return BASE_URL + "/" + quote(relative, safe="/")
 
-    for root, dirs, files in os.walk(ROOT_DIR):
-        # .git や .github などは無視
-        if ".git" in root or ".github" in root:
+
+def generate_sitemap():
+    ET.register_namespace("", NS)
+    root = ET.Element(f"{{{NS}}}urlset")
+    for filename in sorted(git("ls-files", "-z").split("\0")):
+        path = ROOT_DIR / filename
+        if path.suffix != ".html" or path.name in EXCLUDE_FILES or not path.is_file():
             continue
+        content = path.read_text(encoding="utf-8")
+        if not content.strip():
+            continue
+        metadata = Metadata()
+        metadata.feed(content)
+        url = html_path_to_url(filename)
+        if metadata.noindex or (metadata.canonical and metadata.canonical != url):
+            continue
+        entry = ET.SubElement(root, f"{{{NS}}}url")
+        ET.SubElement(entry, f"{{{NS}}}loc").text = url
+        # Do not claim the old commit date for locally modified content.
+        if not git("status", "--porcelain", "--", filename):
+            modified = git("log", "-1", "--format=%cI", "--", filename)
+            if modified:
+                ET.SubElement(entry, f"{{{NS}}}lastmod").text = modified
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
 
-        for f in files:
-            if not f.endswith(".html"):
-                continue
-            if f in EXCLUDE_FILES:
-                continue
-
-            full_path = os.path.join(root, f)
-            url = html_path_to_url(full_path)
-            urls.append(url)
-
-    # ルートトップを優先的に前に（あれば）
-    urls = sorted(set(urls))
-    return urls
-
-def generate_sitemap(urls):
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    url_entries = []
-    for u in urls:
-        # index.html 系だけ priority 上げる
-        priority = "1.0" if u.rstrip("/").endswith("/zemi_studio") or u.endswith("/zemi_studio/") else "0.8"
-        entry = f"""  <url>
-    <loc>{u}</loc>
-    <lastmod>{now}</lastmod>
-    <priority>{priority}</priority>
-  </url>"""
-        url_entries.append(entry)
-
-    content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-{os.linesep.join(url_entries)}
-</urlset>
-"""
-    return content
 
 def main():
-    urls = collect_urls()
-    sitemap = generate_sitemap(urls)
-    with open("sitemap.xml", "w", encoding="utf-8") as f:
-        f.write(sitemap)
-    print(f"Generated sitemap.xml with {len(urls)} URLs")
+    (ROOT_DIR / "sitemap.xml").write_text(generate_sitemap(), encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()
