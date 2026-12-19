@@ -144,6 +144,46 @@
     strong { color:var(--accent); }
     @media(max-width:720px) { main.wrap { padding:8px 22px 24px; } .header-inner { align-items:flex-start; flex-direction:column; gap:10px; } .hero { padding:40px 0; } .grid,.workshops { grid-template-columns:1fr; } .facts div { grid-template-columns:1fr; gap:4px; } .timeline > li { grid-template-columns:1fr; gap:8px; } .section { padding:34px 0; } .contact { padding:24px; } }
     @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+    .sponsors {
+      padding: 44px 0 16px;
+    }
+
+    .sponsor-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .sponsor-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      width: min(100%, 360px);
+      min-height: 120px;
+      padding: 24px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    .sponsor-name {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      text-align: center;
+    }
+
+    .sponsor-card img {
+      display: block;
+      width: 100%;
+      max-width: 280px;
+      height: auto;
+    }
   </style>
 </head>
 <body>
@@ -235,6 +275,25 @@
       <h2>お問い合わせ・ご協力について</h2>
       <p>イベントに関するご質問や、講演・ワークショップ・審査などへのご協力のご相談は、お問い合わせページからご連絡ください。</p>
       <div class="actions"><a class="button secondary" href="contact.html">お問い合わせ</a><a class="button secondary" href="events.html">活動紹介に戻る</a></div>
+    </section>
+    <section id="sponsors" class="section sponsors"
+            aria-labelledby="sponsors-title">
+      <h2 id="sponsors-title">
+        <span class="num">05 / SPONSORS</span>
+        協賛企業
+      </h2>
+
+      <div class="sponsor-list">
+        <div class="sponsor-card">
+          <img
+            src="../assets/img/events/TOONIQ_logo_horizontal_color.png"
+            alt="TOONIQ"
+            loading="lazy"
+            decoding="async">
+
+          <p class="sponsor-name">株式会社TOONIQ様</p>
+        </div>
+      </div>
     </section>
   </main>
   <footer><p>主催：東大アニメゼミ</p><p>© 東大アニメゼミ</p></footer>
